@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "pi-roam-activity-monitor",
+	"version": "0.2.0",
+	"title": "Activity Monitor",
+	"description": "Shows live hardware activity of the machine Pi runs on — CPU, memory, disk and network rates, temperatures, GPU, battery and top processes — in a chip at the top left of the chat and an Activity Monitor app, and gives each session's agent a hardware read tool and a live hardware line in its prompt so it can size its work to the machine."
+}

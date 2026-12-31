@@ -1,0 +1,691 @@
+/* The activity monitor: the chat chip, its modal, the Activity Monitor app page and the panel cards. Elanor's tokens
+   with system fallbacks. */
+
+/* The chat chip at the top-left of the transcript. */
+.chip {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block: 3px;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid
+		var(--semantic-color-border-secondary, color-mix(in srgb, CanvasText 18%, Canvas));
+	border-radius: var(--semantic-dimension-radius-full);
+	background: color-mix(in srgb, var(--semantic-color-background-canvas, Canvas) 86%, transparent);
+	color: var(--semantic-color-text-secondary, GrayText);
+	font: var(--semantic-typography-ui-tertiary, 12px / 1.3 system-ui, sans-serif);
+	letter-spacing: var(--semantic-typography-ui-tertiary-letter-spacing);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	pointer-events: auto;
+	user-select: none;
+	backdrop-filter: blur(8px);
+	cursor: pointer;
+	transition:
+		background-color var(--semantic-transition-feedback, 120ms ease),
+		border-color var(--semantic-transition-feedback, 120ms ease);
+}
+
+.chip:hover {
+	background: color-mix(in srgb, var(--semantic-color-background-canvas, Canvas) 94%, transparent);
+	border-color: var(--semantic-color-border-primary, color-mix(in srgb, CanvasText 28%, Canvas));
+}
+
+.chip:focus-visible {
+	border-color: var(--semantic-color-focus-ring, Highlight);
+	outline: var(--semantic-dimension-border-width-focus-halo, 2px) solid
+		var(--semantic-color-focus-halo, color-mix(in srgb, Highlight 35%, transparent));
+	outline-offset: 0;
+}
+
+.chip[aria-expanded="true"] {
+	background: color-mix(
+		in srgb,
+		var(--semantic-color-background-fill-primary, Highlight) 12%,
+		var(--semantic-color-background-canvas, Canvas)
+	);
+}
+
+.dot {
+	flex: none;
+	inline-size: 6px;
+	block-size: 6px;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-fill-primary, Highlight);
+	opacity: 0.5;
+}
+
+.chip[data-hot] .dot {
+	background: var(--semantic-color-text-negative, #c62828);
+	opacity: 1;
+	animation: pulse 1s ease-in-out infinite;
+}
+
+@keyframes pulse {
+	50% {
+		transform: scale(0.65);
+		opacity: 0.4;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.chip[data-hot] .dot {
+		animation: none;
+	}
+}
+
+.label {
+	color: var(--semantic-color-text-secondary, GrayText);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	font-size: 0.86em;
+}
+
+.value {
+	color: var(--semantic-color-text-primary, CanvasText);
+	font-weight: 500;
+}
+
+.sep {
+	color: var(--semantic-color-text-secondary, GrayText);
+	opacity: 0.6;
+}
+
+.hot {
+	color: var(--semantic-color-text-negative, #c62828);
+	font-weight: 600;
+}
+
+.srOnly {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+
+/* The modal the chip opens. */
+.backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 1000;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+	pointer-events: auto;
+}
+
+.backdropButton {
+	position: absolute;
+	inset: 0;
+	appearance: none;
+	padding: 0;
+	border: 0;
+	background: var(--semantic-color-background-scrim, rgb(0 0 0 / 0.45));
+	cursor: default;
+}
+
+.hub {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	inline-size: min(820px, 94vw);
+	max-block-size: min(820px, 90vh);
+	color: var(--semantic-color-text-primary, CanvasText);
+	background: var(--semantic-color-background-canvas, Canvas);
+	border: 1px solid var(--semantic-color-border-secondary, color-mix(in srgb, CanvasText 18%, Canvas));
+	border-radius: 12px;
+	overflow: hidden;
+	box-shadow: 0 24px 80px rgb(0 0 0 / 0.45);
+	font: var(--semantic-typography-ui-secondary, 14px / 1.4 system-ui, sans-serif);
+	outline: none;
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 14px 18px;
+	border-bottom: 1px solid var(--semantic-color-border-secondary, color-mix(in srgb, CanvasText 18%, Canvas));
+}
+
+.title {
+	margin: 0;
+	font-size: 1.05em;
+	font-weight: 600;
+}
+
+.status {
+	margin-inline-start: auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--semantic-color-text-secondary, GrayText);
+	font-size: 0.9em;
+}
+
+.statusDot {
+	inline-size: 6px;
+	block-size: 6px;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-fill-primary, Highlight);
+	opacity: 0.4;
+}
+
+.status[data-live] .statusDot {
+	opacity: 1;
+	animation: pulse 1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.status[data-live] .statusDot {
+		animation: none;
+	}
+}
+
+.close {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 28px;
+	block-size: 28px;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--semantic-color-text-secondary, GrayText);
+	font: inherit;
+	font-size: 1.2em;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.close:hover {
+	background: var(
+		--semantic-color-background-fill-ghost-neutral-hover,
+		color-mix(in srgb, CanvasText 7%, transparent)
+	);
+	color: var(--semantic-color-text-primary, CanvasText);
+}
+
+.close:focus-visible {
+	border-color: var(--semantic-color-focus-ring, Highlight);
+	outline: 2px solid var(--semantic-color-focus-halo, color-mix(in srgb, Highlight 35%, transparent));
+	outline-offset: 0;
+}
+
+.body {
+	padding: 16px 18px;
+	overflow-y: auto;
+}
+
+.foot {
+	padding: 10px 18px;
+	border-top: 1px solid var(--semantic-color-border-secondary, color-mix(in srgb, CanvasText 18%, Canvas));
+	color: var(--semantic-color-text-secondary, GrayText);
+	font-size: 0.8em;
+}
+
+/* The Activity Monitor app page. */
+.appPage {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	block-size: 100%;
+	max-inline-size: 1040px;
+	margin-inline: auto;
+	padding: 22px 24px 32px;
+	overflow-y: auto;
+	color: var(--semantic-color-text-primary, CanvasText);
+	font: var(--semantic-typography-ui-secondary, 14px / 1.4 system-ui, sans-serif);
+}
+
+.appHead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 6px 14px;
+}
+
+.appTitle {
+	margin: 0;
+	font-size: 1.35rem;
+	font-weight: 600;
+}
+
+.appHost {
+	color: var(--semantic-color-text-secondary, GrayText);
+	font-size: 0.86em;
+}
+
+.emptyState {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	padding-block: 28px;
+}
+
+/* The panel: cards in a two- then three-column grid. */
+.panel {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+}
+
+.grid3 {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 12px;
+}
+
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-inline-size: 0;
+	padding: 12px 14px;
+	border: 1px solid var(--semantic-color-border-secondary, color-mix(in srgb, CanvasText 18%, Canvas));
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--semantic-color-background-fill-secondary, Canvas) 45%, transparent);
+}
+
+.cardHead {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	min-block-size: 22px;
+}
+
+.cardTitle {
+	margin: 0;
+	color: var(--semantic-color-text-secondary, GrayText);
+	font-size: 0.82em;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.cardCaption {
+	margin-inline-start: auto;
+	color: var(--semantic-color-text-secondary, GrayText);
+	font-size: 0.8em;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bigRow {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 4px 10px;
+}
+
+.bigValue {
+	font-size: 1.75rem;
+	font-weight: 600;
+	line-height: 1.1;
+	font-variant-numeric: tabular-nums;
+}
+
+.bigCaption {
+	color: var(--semantic-color-text-secondary, GrayText);
+	font-size: 0.86em;
+}
+
+/* Sparkline graphs. */
+.spark {
+	block-size: 52px;
+	border: 1px solid var(--semantic-color-border-secondary, color-mix(in srgb, CanvasText 18%, Canvas));
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--semantic-color-background-canvas, Canvas) 55%, transparent);
+	overflow: hidden;
+}
+
+.spark svg {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.sparkFill {
+	fill: color-mix(in srgb, var(--semantic-color-background-fill-primary, Highlight) 18%, transparent);
+	stroke: none;
+}
+
+.sparkLine {
+	fill: none;
+	stroke: var(--semantic-color-background-fill-primary, Highlight);
+	stroke-width: 1.6;
+	stroke-linejoin: round;
+}
+
+.sparkLineAlt {
+	fill: none;
+	stroke: var(--semantic-color-background-fill-primary, Highlight);
+	stroke-opacity: 0.45;
+	stroke-width: 1.4;
+	stroke-dasharray: 3 2;
+	stroke-linejoin: round;
+}
+
+/* Per-core bars. */
+.cores {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+	gap: 4px 12px;
+}
+
+.core {
+	display: grid;
+	grid-template-columns: 1.2rem minmax(0, 1fr) auto;
+	gap: 6px;
+	align-items: center;
+	font-size: 0.8em;
+	font-variant-numeric: tabular-nums;
+}
+
+.coreName {
+	color: var(--semantic-color-text-secondary, GrayText);
+}
+
+.coreTrack,
+.barTrack {
+	display: block;
+	block-size: 6px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--semantic-color-text-primary, CanvasText) 12%, transparent);
+	overflow: hidden;
+}
+
+.coreFill,
+.barFill {
+	display: block;
+	block-size: 100%;
+	border-radius: 999px;
+	background: var(--semantic-color-background-fill-primary, Highlight);
+	transition: width 300ms ease;
+}
+
+.coreFill {
+	background: color-mix(in srgb, var(--semantic-color-background-fill-primary, Highlight) 70%, transparent);
+}
+
+.coreValue {
+	color: var(--semantic-color-text-secondary, GrayText);
+}
+
+/* Facts under a card. */
+.facts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 18px;
+}
+
+.fact {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+
+.factLabel {
+	color: var(--semantic-color-text-secondary, GrayText);
+	font-size: 0.76em;
+}
+
+.factValue {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Network and disk rates. */
+.rateRows {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.rateRow {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.rateLabel {
+	color: var(--semantic-color-text-secondary, GrayText);
+	font-size: 0.84em;
+}
+
+.rateValue {
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Temperatures. */
+.temps {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.tempChip {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 6px;
+	padding: 3px 8px;
+	border: 1px solid var(--semantic-color-border-secondary, color-mix(in srgb, CanvasText 18%, Canvas));
+	border-radius: 999px;
+	font-size: 0.82em;
+	font-variant-numeric: tabular-nums;
+}
+
+.tempName {
+	color: var(--semantic-color-text-secondary, GrayText);
+	max-inline-size: 8rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tempValue {
+	font-weight: 600;
+}
+
+.tempChip[data-hot="warm"] .tempValue {
+	color: var(--semantic-color-text-warning, #b26a00);
+}
+
+.tempChip[data-hot="hot"] .tempValue {
+	color: var(--semantic-color-text-negative, #c62828);
+}
+
+/* GPU and battery. */
+.gpu {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.gpu + .gpu {
+	margin-block-start: 6px;
+}
+
+.gpuHead {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.gpuName {
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gpuBusy,
+.gpuVram {
+	color: var(--semantic-color-text-secondary, GrayText);
+	font-size: 0.84em;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Processes. */
+.tabs {
+	display: inline-flex;
+	gap: 2px;
+	margin-inline-start: auto;
+	padding: 2px;
+	border: 1px solid var(--semantic-color-border-secondary, color-mix(in srgb, CanvasText 18%, Canvas));
+	border-radius: 7px;
+}
+
+.tab {
+	appearance: none;
+	padding: 2px 8px;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--semantic-color-text-secondary, GrayText);
+	font: inherit;
+	font-size: 0.82em;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.tab:hover {
+	color: var(--semantic-color-text-primary, CanvasText);
+}
+
+.tab[aria-selected="true"] {
+	background: color-mix(in srgb, var(--semantic-color-background-fill-primary, Highlight) 16%, transparent);
+	color: var(--semantic-color-text-primary, CanvasText);
+	font-weight: 600;
+}
+
+.tab:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-halo, color-mix(in srgb, Highlight 35%, transparent));
+	outline-offset: 0;
+}
+
+.processes {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.processHead,
+.processRow {
+	display: grid;
+	grid-template-columns: 4.5rem minmax(0, 1fr) 4.5rem 6rem;
+	gap: 10px;
+	align-items: center;
+}
+
+.processHead {
+	padding: 0 8px 2px;
+	color: var(--semantic-color-text-secondary, GrayText);
+	font-size: 0.76em;
+}
+
+.processRow {
+	padding: 6px 8px;
+	border-radius: 7px;
+	font-variant-numeric: tabular-nums;
+}
+
+.processRow:hover {
+	background: var(
+		--semantic-color-background-fill-ghost-neutral-hover,
+		color-mix(in srgb, CanvasText 5%, transparent)
+	);
+}
+
+.procPid {
+	color: var(--semantic-color-text-secondary, GrayText);
+	font-size: 0.86em;
+}
+
+.procMain {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.procName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 500;
+}
+
+.procCommand {
+	color: var(--semantic-color-text-secondary, GrayText);
+	font-size: 0.78em;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.num {
+	text-align: end;
+}
+
+.note {
+	margin: 0;
+	color: var(--semantic-color-text-secondary, GrayText);
+	font-size: 0.88em;
+}
+
+.error {
+	margin: 0;
+	color: var(--semantic-color-text-negative, #c62828);
+	font-size: 0.9em;
+}
+
+@media (max-width: 720px) {
+	.grid3 {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 560px) {
+	.backdrop {
+		padding: 12px;
+	}
+
+	.appPage {
+		padding: 14px 14px 24px;
+	}
+
+	.grid,
+	.grid3 {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.processHead,
+	.processRow {
+		grid-template-columns: 3.5rem minmax(0, 1fr) 4rem 4.5rem;
+		gap: 6px;
+	}
+}
