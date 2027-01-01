@@ -10,6 +10,7 @@ import type {
 	BatterySample,
 	CpuSample,
 	DiskSample,
+	FilesystemSample,
 	GpuSample,
 	HistoryPoint,
 	MemorySample,
@@ -18,7 +19,7 @@ import type {
 	Temperature,
 } from "../shared/types.ts";
 import styles from "./activity.module.css";
-import { formatBytes, formatFrequency, formatPercent, formatProcessCpu, formatRate } from "./format.ts";
+import { formatBytes, formatFrequency, formatIops, formatPercent, formatProcessCpu, formatRate } from "./format.ts";
 
 /** The panel's props: one snapshot, and the last read's refusal when there is one. */
 export type ActivityPanelProps = {
@@ -28,7 +29,6 @@ export type ActivityPanelProps = {
 
 /** The whole Activity Monitor panel. */
 export function ActivityPanel({ snapshot, error }: ActivityPanelProps) {
-	const { t } = useMessages(messages);
 	const { sample, history, top } = snapshot;
 	return (
 		<div className={styles.panel} data-activity-panel="">
@@ -38,22 +38,11 @@ export function ActivityPanel({ snapshot, error }: ActivityPanelProps) {
 				<MemoryCard memory={sample.memory} history={history} />
 			</div>
 			<div className={styles.grid3}>
-				<RateCard
-					labelA={t("receiveLabel")}
-					labelB={t("sendLabel")}
-					net={sample.net}
-					history={history}
-					title={t("networkTitle")}
-				/>
-				<RateCard
-					labelA={t("readLabel")}
-					labelB={t("writeLabel")}
-					disk={sample.disk}
-					history={history}
-					title={t("diskTitle")}
-				/>
+				<NetworkCard history={history} net={sample.net} />
+				<DiskCard disk={sample.disk} history={history} />
 				<TemperatureCard temperatures={sample.temperatures} />
 			</div>
+			<StorageCard disks={sample.disk.devices} filesystems={sample.filesystems} />
 			{sample.gpu.length > 0 || sample.batteries.length > 0 ? (
 				<div className={styles.grid3}>
 					<GpuCard gpu={sample.gpu} />
@@ -193,42 +182,144 @@ function MemoryCard({ memory, history }: { readonly memory: MemorySample; readon
 }
 
 /** The network or disk card: two rates and their recent graph. */
-function RateCard({
-	title,
-	labelA,
-	labelB,
-	net,
-	disk,
-	history,
-}: {
-	readonly title: string;
-	readonly labelA: string;
-	readonly labelB: string;
-	readonly net?: NetSample;
-	readonly disk?: DiskSample;
-	readonly history: readonly HistoryPoint[];
-}) {
-	const aNow = net !== undefined ? net.rxBps : (disk?.readBps ?? 0);
-	const bNow = net !== undefined ? net.txBps : (disk?.writeBps ?? 0);
-	const seriesA = history.map((point) => (net !== undefined ? point.netRx : point.diskRead));
-	const seriesB = history.map((point) => (net !== undefined ? point.netTx : point.diskWrite));
+/** The network card: received and sent rates and their recent graph. */
+function NetworkCard({ net, history }: { readonly net: NetSample; readonly history: readonly HistoryPoint[] }) {
+	const { t } = useMessages(messages);
+	const seriesA = history.map((point) => point.netRx);
+	const seriesB = history.map((point) => point.netTx);
 	const max = Math.max(1024, ...seriesA, ...seriesB);
 	return (
 		<section className={styles.card}>
 			<header className={styles.cardHead}>
-				<h3 className={styles.cardTitle}>{title}</h3>
+				<h3 className={styles.cardTitle}>{t("networkTitle")}</h3>
 			</header>
 			<div className={styles.rateRows}>
 				<div className={styles.rateRow}>
-					<span className={styles.rateLabel}>{labelA}</span>
-					<span className={styles.rateValue}>{formatRate(aNow)}</span>
+					<span className={styles.rateLabel}>{t("receiveLabel")}</span>
+					<span className={styles.rateValue}>{formatRate(net.rxBps)}</span>
 				</div>
 				<div className={styles.rateRow}>
-					<span className={styles.rateLabel}>{labelB}</span>
-					<span className={styles.rateValue}>{formatRate(bNow)}</span>
+					<span className={styles.rateLabel}>{t("sendLabel")}</span>
+					<span className={styles.rateValue}>{formatRate(net.txBps)}</span>
 				</div>
 			</div>
-			<Sparkline label={title} max={max} primary={seriesA} secondary={seriesB} />
+			<Sparkline label={t("networkTitle")} max={max} primary={seriesA} secondary={seriesB} />
+		</section>
+	);
+}
+
+/** The disk card: read and write rates, total IOPS and the busiest disk's busy share, with the recent graph. */
+function DiskCard({ disk, history }: { readonly disk: DiskSample; readonly history: readonly HistoryPoint[] }) {
+	const { t } = useMessages(messages);
+	const seriesA = history.map((point) => point.diskRead);
+	const seriesB = history.map((point) => point.diskWrite);
+	const max = Math.max(1024, ...seriesA, ...seriesB);
+	return (
+		<section className={styles.card} data-activity-disk-card="">
+			<header className={styles.cardHead}>
+				<h3 className={styles.cardTitle}>{t("diskTitle")}</h3>
+				<span className={styles.cardCaption}>
+					{t("busyLabel")} {formatPercent(disk.utilization)}
+				</span>
+			</header>
+			<div className={styles.rateRows}>
+				<div className={styles.rateRow}>
+					<span className={styles.rateLabel}>{t("readLabel")}</span>
+					<span className={styles.rateValue}>{formatRate(disk.readBps)}</span>
+				</div>
+				<div className={styles.rateRow}>
+					<span className={styles.rateLabel}>{t("writeLabel")}</span>
+					<span className={styles.rateValue}>{formatRate(disk.writeBps)}</span>
+				</div>
+				<div className={styles.rateRow}>
+					<span className={styles.rateLabel}>{t("iopsLabel")}</span>
+					<span className={styles.rateValue} data-activity-disk-iops="">
+						{formatIops(disk.readIops)} / {formatIops(disk.writeIops)}
+					</span>
+				</div>
+			</div>
+			<Sparkline label={t("diskTitle")} max={max} primary={seriesA} secondary={seriesB} />
+		</section>
+	);
+}
+
+/** The storage card: every whole physical disk's rates, IOPS and busy bar, and every real filesystem's space. */
+function StorageCard({
+	disks,
+	filesystems,
+}: {
+	readonly disks: readonly DiskSample["devices"][number][];
+	readonly filesystems: readonly FilesystemSample[];
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<section className={styles.card} data-activity-storage="">
+			<header className={styles.cardHead}>
+				<h3 className={styles.cardTitle}>{t("storageTitle")}</h3>
+			</header>
+			<div className={styles.storageGrid}>
+				<div className={styles.storageCol} data-activity-disks="">
+					<h4 className={styles.subTitle}>{t("devicesTitle")}</h4>
+					{disks.length === 0 ? (
+						<p className={styles.note}>{t("noDevices")}</p>
+					) : (
+						disks.map((disk) => (
+							<div className={styles.storageRow} data-disk-device={disk.name} key={disk.name}>
+								<div className={styles.storageHead}>
+									<span className={styles.storageName}>{disk.name}</span>
+									<span className={styles.storageMeta}>
+										{t("readLabel")} {formatRate(disk.readBps)} · {t("writeLabel")}{" "}
+										{formatRate(disk.writeBps)}
+									</span>
+									<span className={styles.storageRight}>{formatPercent(disk.utilization)}</span>
+								</div>
+								<span className={styles.barTrack}>
+									<span
+										className={styles.barFill}
+										style={{ width: `${Math.min(100, disk.utilization * 100)}%` }}
+									/>
+								</span>
+								<span className={styles.storageMeta}>
+									{t("iopsLabel")} {formatIops(disk.readIops)} / {formatIops(disk.writeIops)}
+								</span>
+							</div>
+						))
+					)}
+				</div>
+				<div className={styles.storageCol} data-activity-filesystems="">
+					<h4 className={styles.subTitle}>{t("filesystemsTitle")}</h4>
+					{filesystems.length === 0 ? (
+						<p className={styles.note}>{t("noFilesystems")}</p>
+					) : (
+						filesystems.map((filesystem) => (
+							<div
+								className={styles.storageRow}
+								data-filesystem={filesystem.mount}
+								data-level={filesystem.usage >= 0.97 ? "full" : filesystem.usage >= 0.9 ? "warn" : undefined}
+								key={filesystem.mount}
+							>
+								<div className={styles.storageHead}>
+									<span className={styles.storageName}>{filesystem.mount}</span>
+									<span className={styles.storageMeta}>
+										{filesystem.device} · {filesystem.type}
+									</span>
+									<span className={styles.storageRight}>{formatPercent(filesystem.usage)}</span>
+								</div>
+								<span className={styles.barTrack}>
+									<span
+										className={styles.barFill}
+										style={{ width: `${Math.min(100, filesystem.usage * 100)}%` }}
+									/>
+								</span>
+								<span className={styles.storageMeta}>
+									{t("usedOf", formatBytes(filesystem.used), formatBytes(filesystem.total))} ·{" "}
+									{formatBytes(filesystem.available)} {t("freeLabel")}
+								</span>
+							</div>
+						))
+					)}
+				</div>
+			</div>
 		</section>
 	);
 }

@@ -13,9 +13,10 @@ export const ACTIVITY_DESCRIPTION =
 
 /** What every activity tool needs, on demand (`api("pi_roam_activity_monitor__tools")`). */
 export const ACTIVITY_INSTRUCTIONS =
-	"`cpuUsage`, `cpuUser`, `cpuSystem`, `cpuIowait` and `gpu.busy` are fractions 0..1; memory and `memoryBytes` are bytes; " +
-	"`cpuPercent` is percent with 100 = one core busy; temperatures are °C; `load1` is the 1-minute average; rates are " +
-	"bytes per second; `topCpu` and `topMemory` hold up to 8 processes each.";
+	"Fractions 0..1: `cpuUsage`, `cpuUser`, `cpuSystem`, `cpuIowait`, `gpu.busy`, `diskUtilization` (busiest disk), " +
+	"each disk's `utilization` and filesystem `usage`. Bytes: memory, `memoryBytes`, filesystem fields; `cpuPercent` " +
+	"100 = one core; temperatures °C; `load1` 1-minute; rates are per second; `disks`: whole physical disks (bytes/s, " +
+	"IOPS, utilization); `topCpu`/`topMemory`: 8 processes each.";
 
 /** One process in the answer. */
 const ProcessAnswer = obj({
@@ -49,6 +50,30 @@ export const ActivityReadAnswer = obj({
 	battery: arr(obj({ name: str(), status: str(), percent: opt(int()), powerW: opt(num()) })),
 	diskReadBytesPerSec: int(),
 	diskWriteBytesPerSec: int(),
+	diskReadIops: num(),
+	diskWriteIops: num(),
+	diskUtilization: num(),
+	disks: arr(
+		obj({
+			name: str(),
+			readBytesPerSec: int(),
+			writeBytesPerSec: int(),
+			readIops: num(),
+			writeIops: num(),
+			utilization: num(),
+		}),
+	),
+	filesystems: arr(
+		obj({
+			mount: str(),
+			device: str(),
+			type: str(),
+			totalBytes: int(),
+			usedBytes: int(),
+			availableBytes: int(),
+			usage: num(),
+		}),
+	),
 	netRxBytesPerSec: int(),
 	netTxBytesPerSec: int(),
 	uptimeSeconds: num(),
@@ -119,6 +144,26 @@ export function activityAnswer(snapshot: ActivitySnapshot) {
 		})),
 		diskReadBytesPerSec: sample.disk.readBps,
 		diskWriteBytesPerSec: sample.disk.writeBps,
+		diskReadIops: sample.disk.readIops,
+		diskWriteIops: sample.disk.writeIops,
+		diskUtilization: sample.disk.utilization,
+		disks: sample.disk.devices.map((device) => ({
+			name: device.name,
+			readBytesPerSec: device.readBps,
+			writeBytesPerSec: device.writeBps,
+			readIops: device.readIops,
+			writeIops: device.writeIops,
+			utilization: device.utilization,
+		})),
+		filesystems: sample.filesystems.map((filesystem) => ({
+			mount: filesystem.mount,
+			device: filesystem.device,
+			type: filesystem.type,
+			totalBytes: filesystem.total,
+			usedBytes: filesystem.used,
+			availableBytes: filesystem.available,
+			usage: filesystem.usage,
+		})),
 		netRxBytesPerSec: sample.net.rxBps,
 		netTxBytesPerSec: sample.net.txBps,
 		uptimeSeconds: sample.uptime,

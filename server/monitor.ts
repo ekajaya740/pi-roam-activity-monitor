@@ -2,14 +2,16 @@
 // usage and per-core splits, memory and swap, disk and network rates, temperatures, GPUs, batteries, and the busiest
 // processes. A read is cached for a moment so pages polling together cost one sample.
 
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, statfs } from "node:fs/promises";
 import { cpus, freemem, hostname, loadavg, platform, release, totalmem, uptime } from "node:os";
 import {
 	type ActivitySample,
 	type ActivitySnapshot,
 	type BatterySample,
 	type CpuSample,
+	type DiskRate,
 	type DiskSample,
+	type FilesystemSample,
 	type GpuSample,
 	HISTORY_LIMIT,
 	type HistoryPoint,
@@ -165,28 +167,150 @@ export function parseLoadavg(text: string): readonly [number, number, number] {
 	return [read(0), read(1), read(2)];
 }
 
-/** A block device's counters from /proc/diskstats: bytes read and written since boot. */
-export type DiskCounters = { readonly read: number; readonly write: number };
+/** A block device's counters from /proc/diskstats: bytes and operations since boot, and milliseconds it spent busy. */
+export type DiskCounters = {
+	readonly read: number;
+	readonly write: number;
+	readonly reads: number;
+	readonly writes: number;
+	readonly ioMs: number;
+};
 
 /** The whole physical disks of /proc/diskstats (partitions, loop, zram and device-mapper left out). */
 export function isWholeDisk(name: string): boolean {
 	return /^(?:sd[a-z]+|vd[a-z]+|xvd[a-z]+|hd[a-z]|nvme\d+n\d+|mmcblk\d+)$/.test(name);
 }
 
-/** Parse /proc/diskstats into bytes read and written per whole physical disk (sectors are 512 bytes). */
+/** Parse /proc/diskstats: bytes read and written, reads and writes completed, and milliseconds busy per whole physical disk. */
 export function parseDiskstats(text: string): Map<string, DiskCounters> {
 	const disks = new Map<string, DiskCounters>();
 	for (const line of text.split("\n")) {
 		const fields = line.trim().split(/\s+/);
-		if (fields.length < 10) continue;
+		if (fields.length < 13) continue;
 		const name = fields[2] ?? "";
 		if (!isWholeDisk(name)) continue;
+		const reads = Number(fields[3]);
 		const sectorsRead = Number(fields[5]);
+		const writes = Number(fields[7]);
 		const sectorsWritten = Number(fields[9]);
-		if (!Number.isFinite(sectorsRead) || !Number.isFinite(sectorsWritten)) continue;
-		disks.set(name, { read: sectorsRead * 512, write: sectorsWritten * 512 });
+		const ioMs = Number(fields[12]);
+		if (![reads, sectorsRead, writes, sectorsWritten, ioMs].every(Number.isFinite)) continue;
+		disks.set(name, {
+			read: sectorsRead * 512,
+			write: sectorsWritten * 512,
+			reads,
+			writes,
+			ioMs,
+		});
 	}
 	return disks;
+}
+
+/** One line of /proc/mounts: its source, mount point, filesystem type and options. */
+export type MountEntry = {
+	readonly source: string;
+	readonly mount: string;
+	readonly type: string;
+	readonly options: string;
+};
+
+/** The filesystem types that sit on a real disk; the kernel's pseudo filesystems (proc, sysfs, tmpfs, overlay…) are left out. */
+const REAL_FILESYSTEMS = new Set([
+	"bcachefs",
+	"btrfs",
+	"exfat",
+	"ext2",
+	"ext3",
+	"ext4",
+	"f2fs",
+	"fuseblk",
+	"hfs",
+	"hfsplus",
+	"jfs",
+	"nilfs2",
+	"ntfs",
+	"ntfs3",
+	"reiserfs",
+	"vfat",
+	"xfs",
+	"zfs",
+]);
+
+/** A /proc/mounts field with its octal escapes (`\040` for a space) decoded. */
+function unescapeMount(field: string): string {
+	return field.replace(/\\([0-7]{3})/g, (_, digits: string) => String.fromCharCode(Number.parseInt(digits, 8)));
+}
+
+/** Parse /proc/mounts into its entries. */
+export function parseMounts(text: string): MountEntry[] {
+	const entries: MountEntry[] = [];
+	for (const line of text.split("\n")) {
+		const fields = line.trim().split(/\s+/);
+		if (fields.length < 4) continue;
+		entries.push({
+			source: fields[0] ?? "",
+			mount: unescapeMount(fields[1] ?? ""),
+			type: fields[2] ?? "",
+			options: fields[3] ?? "",
+		});
+	}
+	return entries;
+}
+
+/** Whether mount point `candidate` is the better one to show for a device than `current` (the root, then the shallowest). */
+function betterMount(candidate: string, current: string): boolean {
+	if (candidate === "/") return current !== "/";
+	if (current === "/") return false;
+	const depth = (path: string): number => path.split("/").filter(Boolean).length;
+	return (
+		depth(candidate) < depth(current) || (depth(candidate) === depth(current) && candidate.length < current.length)
+	);
+}
+
+/** The real filesystems of /proc/mounts' entries, one per source (its root-most mount point), the root first. */
+export function selectFilesystems(entries: readonly MountEntry[]): MountEntry[] {
+	const bySource = new Map<string, MountEntry>();
+	for (const entry of entries) {
+		if (!REAL_FILESYSTEMS.has(entry.type)) continue;
+		if (entry.source.startsWith("/dev/loop")) continue;
+		const open = bySource.get(entry.source);
+		if (open === undefined || betterMount(entry.mount, open.mount)) bySource.set(entry.source, entry);
+	}
+	return [...bySource.values()].sort((a, b) =>
+		a.mount === "/" ? -1 : b.mount === "/" ? 1 : a.mount.localeCompare(b.mount),
+	);
+}
+
+/** Every mounted real filesystem's space, read with statfs (df's used = blocks − free; its use% = used / (used + available)). */
+async function readFilesystems(): Promise<FilesystemSample[]> {
+	const text = await readText("/proc/mounts");
+	if (text === undefined) return [];
+	const out: FilesystemSample[] = [];
+	for (const entry of selectFilesystems(parseMounts(text))) {
+		let stats: Awaited<ReturnType<typeof statfs>>;
+		try {
+			stats = await statfs(entry.mount);
+		} catch {
+			continue;
+		}
+		const bsize = Number(stats.bsize);
+		const total = bsize * Number(stats.blocks);
+		if (!Number.isFinite(total) || total <= 0) continue;
+		const free = bsize * Number(stats.bfree);
+		const available = Math.max(0, bsize * Number(stats.bavail));
+		const used = Math.max(0, total - free);
+		const capacity = used + available;
+		out.push({
+			mount: entry.mount,
+			device: entry.source,
+			type: entry.type,
+			total,
+			used,
+			available,
+			usage: capacity > 0 ? round(clamp01(used / capacity), 4) : 0,
+		});
+	}
+	return out;
 }
 
 /** A network interface's counters from /proc/net/dev: bytes received and sent since boot. */
@@ -400,24 +524,50 @@ async function readCommand(pid: number): Promise<string | null> {
 	return line.length > 240 ? `${line.slice(0, 239)}…` : line;
 }
 
-/** Sum the deltas of the devices present in both readings, in bytes per second. */
-function rateOf(
-	prev: Map<string, DiskCounters> | Map<string, NetCounters>,
-	next: Map<string, DiskCounters> | Map<string, NetCounters>,
+/** The network's received and sent bytes per second between two readings, loopback already left out. */
+function netRates(
+	prev: Map<string, NetCounters>,
+	next: Map<string, NetCounters>,
 	dt: number,
-	read: (counters: DiskCounters | NetCounters) => readonly [number, number],
 ): readonly [number, number] {
-	let a = 0;
-	let b = 0;
+	let rx = 0;
+	let tx = 0;
 	for (const [name, counters] of next) {
 		const before = prev.get(name);
 		if (before === undefined) continue;
-		const [aNext, bNext] = read(counters);
-		const [aPrev, bPrev] = read(before);
-		a += Math.max(0, aNext - aPrev);
-		b += Math.max(0, bNext - bPrev);
+		rx += Math.max(0, counters.rx - before.rx);
+		tx += Math.max(0, counters.tx - before.tx);
 	}
-	return dt <= 0 ? [0, 0] : [Math.round(a / dt), Math.round(b / dt)];
+	return dt <= 0 ? [0, 0] : [Math.round(rx / dt), Math.round(tx / dt)];
+}
+
+/** Every whole disk's rates between two readings of /proc/diskstats: bytes/s, IOPS and its busy share of the window, busiest first. */
+export function diskRates(prev: Map<string, DiskCounters>, next: Map<string, DiskCounters>, dt: number): DiskRate[] {
+	const rates: DiskRate[] = [];
+	const diff = (a: number, b: number): number => Math.max(0, b - a);
+	for (const [name, counters] of next) {
+		const base = prev.get(name) ?? counters;
+		const read = diff(base.read, counters.read);
+		const write = diff(base.write, counters.write);
+		const reads = diff(base.reads, counters.reads);
+		const writes = diff(base.writes, counters.writes);
+		const ioMs = diff(base.ioMs, counters.ioMs);
+		rates.push({
+			name,
+			readBps: dt > 0 ? Math.round(read / dt) : 0,
+			writeBps: dt > 0 ? Math.round(write / dt) : 0,
+			readIops: dt > 0 ? round(reads / dt, 1) : 0,
+			writeIops: dt > 0 ? round(writes / dt, 1) : 0,
+			utilization: dt > 0 ? round(clamp01(ioMs / (dt * 1000)), 4) : 0,
+		});
+	}
+	rates.sort(
+		(a, b) =>
+			b.utilization - a.utilization ||
+			b.readBps + b.writeBps - (a.readBps + a.writeBps) ||
+			a.name.localeCompare(b.name),
+	);
+	return rates;
 }
 
 /** A process with its CPU share of the window and its resident memory, before its command line is read. */
@@ -510,11 +660,12 @@ export function createMonitor(): Monitor {
 			next = await readRaw();
 		}
 		previousRaw = next;
-		const [temperatures, gpu, batteries, freqMHz] = await Promise.all([
+		const [temperatures, gpu, batteries, freqMHz, filesystems] = await Promise.all([
 			readTemperatures(),
 			readGpus(),
 			readBatteries(),
 			readFreqMHz(),
+			readFilesystems(),
 		]);
 		const dt = Math.max((next.at - base.at) / 1000, 0.001);
 		const aggregate =
@@ -525,14 +676,24 @@ export function createMonitor(): Monitor {
 				return earlier === undefined ? 0 : cpuDelta(earlier, line).usage;
 			}) ?? [];
 		const memory = memoryOf(next.meminfo ?? {});
-		const [diskRead, diskWrite] = rateOf(base.disk, next.disk, dt, (counters) => {
-			const disk = counters as DiskCounters;
-			return [disk.read, disk.write];
-		});
-		const [netRx, netTx] = rateOf(base.net, next.net, dt, (counters) => {
-			const net = counters as NetCounters;
-			return [net.rx, net.tx];
-		});
+		const devices = diskRates(base.disk, next.disk, dt);
+		const diskRead = devices.reduce((sum, device) => sum + device.readBps, 0);
+		const diskWrite = devices.reduce((sum, device) => sum + device.writeBps, 0);
+		const disk: DiskSample = {
+			readBps: diskRead,
+			writeBps: diskWrite,
+			readIops: round(
+				devices.reduce((sum, device) => sum + device.readIops, 0),
+				1,
+			),
+			writeIops: round(
+				devices.reduce((sum, device) => sum + device.writeIops, 0),
+				1,
+			),
+			utilization: devices.reduce((max, device) => Math.max(max, device.utilization), 0),
+			devices,
+		};
+		const [netRx, netTx] = netRates(base.net, next.net, dt);
 		const rows = processRows(base.procs, next.procs, dt);
 		const byCpu = [...rows].sort((a, b) => b.cpu - a.cpu || b.memory - a.memory).slice(0, TOP_COUNT);
 		const byMemory = [...rows].sort((a, b) => b.memory - a.memory || b.cpu - a.cpu).slice(0, TOP_COUNT);
@@ -553,7 +714,6 @@ export function createMonitor(): Monitor {
 			model: model ?? null,
 			freqMHz,
 		};
-		const disk: DiskSample = { readBps: diskRead, writeBps: diskWrite };
 		const net: NetSample = { rxBps: netRx, txBps: netTx };
 		const sample: ActivitySample = {
 			at: next.at,
@@ -562,6 +722,7 @@ export function createMonitor(): Monitor {
 			cpu,
 			memory,
 			disk,
+			filesystems,
 			net,
 			temperatures,
 			gpu,
@@ -629,7 +790,8 @@ export function createMonitor(): Monitor {
 			processCount: 0,
 			cpu,
 			memory,
-			disk: { readBps: 0, writeBps: 0 },
+			disk: { readBps: 0, writeBps: 0, readIops: 0, writeIops: 0, utilization: 0, devices: [] },
+			filesystems: [],
 			net: { rxBps: 0, txBps: 0 },
 			temperatures: [],
 			gpu: [],

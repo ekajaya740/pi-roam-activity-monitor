@@ -1,12 +1,14 @@
 # Activity Monitor
 
 Shows live hardware activity of the machine Pi runs on — CPU (usage, user/system split, per-core bars, load average,
-frequency), memory and swap, disk and network rates, temperatures, GPU, battery, and the busiest processes — in a
-chip at the top left of the chat and an Activity Monitor app with a Home tile.
+frequency), memory and swap, disk rates, IOPS, per-disk busy and filesystem usage, network rates, temperatures, GPU,
+battery, and the busiest processes — in a chip at the top left of the chat and an Activity Monitor app with a Home tile.
 
 Pressing the chip opens the whole panel in a modal over the chat. The app shows the same panel as a page, under the
 machine's host name, kernel, uptime and process count, and its processes card switches between the top processes by
-CPU and by memory.
+CPU and by memory. The Disk card shows read/write rates, IOPS and the busiest disk's busy share with the recent graph;
+the Storage card lists every whole physical disk (rates, IOPS, busy bar) and every real filesystem's space
+(`/`, `/boot`, …) with a usage bar that warns at 90% and turns red at 97%.
 
 ## For agents
 
@@ -15,8 +17,10 @@ Every session's agent gets this machine's hardware activity too, through the act
 
 - `pi_roam_activity_monitor__tools__read` (in `tools`, code mode) answers a structured snapshot of the machine now:
   CPU usage and its user/system/io-wait split, load averages, frequency, memory and swap in bytes, temperatures in °C,
-  GPU (VRAM, busy percent where the driver reports it), battery, disk and network rates, process count, and the top 8
-  processes by CPU and by memory (pid, name, command, CPU percent with 100 = one core, memory bytes, threads).
+  GPU (VRAM, busy percent where the driver reports it), battery, disk rates and IOPS with the busiest disk's busy share
+  and each whole physical disk (`disks[]`: bytes/s, IOPS, utilization), each real filesystem (`filesystems[]`: mount,
+  device, type, total/used/available bytes, usage), network rates, process count, and the top 8 processes by CPU and by
+  memory (pid, name, command, CPU percent with 100 = one core, memory bytes, threads).
 - While the tool is callable the agent's prompt carries a short `<hardware>` section: the machine's live state in
   coarse buckets (CPU to 10%, memory and swap to 0.1 GB, hottest sensor to 5°C, so the text changes only when the
   machine really moves and the prompt cache stays warm) and the rule for sizing work to it — read the tool before
@@ -29,11 +33,13 @@ machine through the `ActivityMonitor` remote.
 
 ## What it reads
 
-On Linux the server facet samples `/proc/stat`, `/proc/meminfo`, `/proc/loadavg`, `/proc/uptime`, `/proc/diskstats`,
-`/proc/net/dev` and `/proc/<pid>/stat` (for the top processes' CPU and memory and their command lines), plus
+On Linux the server facet samples `/proc/stat`, `/proc/meminfo`, `/proc/loadavg`, `/proc/uptime`, `/proc/diskstats`
+(bytes, operations and busy milliseconds per whole physical disk), `/proc/mounts` with `statfs` (real filesystems' space),
+`/proc/net/dev`, and `/proc/<pid>/stat` (for the top processes' CPU and memory and their command lines), plus
 `/sys/class/hwmon` for temperatures, `/sys/class/drm/card*/device` for GPUs (VRAM and busy percent where the driver
 reports them), `/sys/class/power_supply` for batteries, and `cpu0/cpufreq` for the frequency. Elsewhere it falls back
-to Node's `os` module: CPU usage and load, memory and uptime, without temperatures, GPUs, batteries or processes.
+to Node's `os` module: CPU usage and load, memory and uptime, without disks, filesystems, temperatures, GPUs,
+batteries or processes.
 
 A read is cached for 800 ms so several pages polling together cost one sample; history keeps the last 60 samples (at
 most one every 900 ms). Only signed-in people may read the page's remote.

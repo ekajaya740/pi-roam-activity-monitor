@@ -28,8 +28,36 @@ export type MemorySample = {
 	readonly swapUsed: number;
 };
 
-/** Disk throughput over the sample's window, in bytes per second. */
-export type DiskSample = { readonly readBps: number; readonly writeBps: number };
+/** One whole physical disk's rates over the sample's window: bytes per second, operations per second, and its busy share (0..1). */
+export type DiskRate = {
+	readonly name: string;
+	readonly readBps: number;
+	readonly writeBps: number;
+	readonly readIops: number;
+	readonly writeIops: number;
+	readonly utilization: number;
+};
+
+/** Disk throughput over the sample's window: the totals in bytes and operations per second, the busiest disk's share, and each disk. */
+export type DiskSample = {
+	readonly readBps: number;
+	readonly writeBps: number;
+	readonly readIops: number;
+	readonly writeIops: number;
+	readonly utilization: number;
+	readonly devices: readonly DiskRate[];
+};
+
+/** A mounted filesystem: its mount point, source and type, and its space in bytes. `usage` is used / (used + available), 0..1. */
+export type FilesystemSample = {
+	readonly mount: string;
+	readonly device: string;
+	readonly type: string;
+	readonly total: number;
+	readonly used: number;
+	readonly available: number;
+	readonly usage: number;
+};
 
 /** Network throughput over the sample's window (loopback left out), in bytes per second. */
 export type NetSample = { readonly rxBps: number; readonly txBps: number };
@@ -59,6 +87,7 @@ export type ActivitySample = {
 	readonly cpu: CpuSample;
 	readonly memory: MemorySample;
 	readonly disk: DiskSample;
+	readonly filesystems: readonly FilesystemSample[];
 	readonly net: NetSample;
 	readonly temperatures: readonly Temperature[];
 	readonly gpu: readonly GpuSample[];

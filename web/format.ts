@@ -32,6 +32,12 @@ export function formatRate(bytesPerSecond: number): string {
 	return `${formatBytes(bytesPerSecond)}/s`;
 }
 
+/** IOPS: a whole number past 10, one decimal below it. */
+export function formatIops(value: number): string {
+	const n = Number.isFinite(value) ? Math.max(0, value) : 0;
+	return n >= 10 ? String(Math.round(n)) : n.toFixed(1);
+}
+
 /** A frequency in MHz as MHz below 1 GHz and GHz above it, e.g. "998 MHz", "2.40 GHz". */
 export function formatFrequency(mhz: number | null): string {
 	if (mhz === null || !Number.isFinite(mhz) || mhz <= 0) return "–";

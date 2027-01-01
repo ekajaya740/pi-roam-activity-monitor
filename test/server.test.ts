@@ -7,14 +7,17 @@ import { it } from "node:test";
 import {
 	cpuDelta,
 	createMonitor,
+	diskRates,
 	isWholeDisk,
 	memoryOf,
 	parseDiskstats,
 	parseLoadavg,
 	parseMeminfo,
+	parseMounts,
 	parseNetDev,
 	parseProcPidStat,
 	parseProcStat,
+	selectFilesystems,
 } from "../server/monitor.ts";
 
 const PROC_STAT = `cpu  100 10 50 1000 20 5 5 0 0 0
@@ -64,7 +67,7 @@ it("reads the three load averages", () => {
 	assert.deepEqual(parseLoadavg("5.49 2.49 1.94 2/571 240399\n"), [5.49, 2.49, 1.94]);
 });
 
-it("keeps only whole physical disks and converts sectors to bytes", () => {
+it("keeps only whole physical disks and reads bytes, operations and busy time", () => {
 	assert.equal(isWholeDisk("sda"), true);
 	assert.equal(isWholeDisk("nvme0n1"), true);
 	assert.equal(isWholeDisk("sda1"), false);
@@ -72,11 +75,41 @@ it("keeps only whole physical disks and converts sectors to bytes", () => {
 	assert.equal(isWholeDisk("zram0"), false);
 	assert.equal(isWholeDisk("dm-0"), false);
 	const disks = parseDiskstats(
-		"   8       0 sda 1 2 100 4 5 6 50 7 0 0 0 0 0 0 0 0 0\n" +
-			"   8       1 sda1 1 2 999 4 5 6 999 7 0 0 0 0 0 0 0 0 0\n" +
-			" 252       0 zram0 1 2 999 4 5 6 999 7 0 0 0 0 0 0 0 0 0\n",
+		"   8       0 sda 10 2 100 4 20 6 50 7 0 250 0 0 0 0 0 0 0 0\n" +
+			"   8       1 sda1 1 2 999 4 5 6 999 7 0 0 0 0 0 0 0 0 0 0\n" +
+			" 252       0 zram0 1 2 999 4 5 6 999 7 0 0 0 0 0 0 0 0 0 0\n",
 	);
-	assert.deepEqual([...disks], [["sda", { read: 100 * 512, write: 50 * 512 }]]);
+	assert.deepEqual([...disks], [["sda", { read: 100 * 512, write: 50 * 512, reads: 10, writes: 20, ioMs: 250 }]]);
+});
+
+it("derives per-disk throughput, IOPS and busy share between two readings", () => {
+	const before = parseDiskstats("   8 0 sda 10 0 100 0 20 0 50 0 0 1000 0 0 0 0 0 0 0 0\n");
+	const after = parseDiskstats("   8 0 sda 30 0 300 0 40 0 250 0 0 1500 0 0 0 0 0 0 0 0\n");
+	assert.deepEqual(diskRates(before, after, 2), [
+		{ name: "sda", readBps: 51200, writeBps: 51200, readIops: 10, writeIops: 10, utilization: 0.25 },
+	]);
+});
+
+it("selects real filesystems one per source, root first, decoding mount escapes", () => {
+	const entries = parseMounts(
+		[
+			"proc /proc proc rw 0 0",
+			"/dev/mapper/root / btrfs rw,subvol=/@ 0 0",
+			"/dev/mapper/root /home btrfs rw,subvol=/@home 0 0",
+			"/dev/sda1 /boot vfat rw 0 0",
+			"tmpfs /tmp tmpfs rw 0 0",
+			"/dev/loop0 /snap/squashfs squashfs ro 0 0",
+			"/dev/sdb1 /media/my\\040disk ext4 rw 0 0",
+		].join("\n"),
+	);
+	assert.deepEqual(
+		selectFilesystems(entries).map((entry) => [entry.mount, entry.source, entry.type]),
+		[
+			["/", "/dev/mapper/root", "btrfs"],
+			["/boot", "/dev/sda1", "vfat"],
+			["/media/my disk", "/dev/sdb1", "ext4"],
+		],
+	);
 });
 
 it("reads network bytes per interface, leaving loopback out", () => {
@@ -123,6 +156,28 @@ it("answers a complete snapshot on Linux and caches a second read", async (t) =>
 	assert.ok(first.top.cpu.length > 0);
 	assert.ok(first.top.memory.length > 0);
 	assert.ok(first.top.cpu.every((row) => row.cpu >= 0 && row.memory >= 0 && row.pid > 0));
+	assert.ok(Array.isArray(first.sample.disk.devices));
+	assert.ok(
+		first.sample.disk.devices.every(
+			(disk) =>
+				disk.readBps >= 0 &&
+				disk.writeBps >= 0 &&
+				disk.readIops >= 0 &&
+				disk.writeIops >= 0 &&
+				disk.utilization >= 0 &&
+				disk.utilization <= 1,
+		),
+	);
+	assert.ok(first.sample.disk.readIops >= 0 && first.sample.disk.writeIops >= 0);
+	assert.ok(first.sample.disk.utilization >= 0 && first.sample.disk.utilization <= 1);
+	assert.ok(Array.isArray(first.sample.filesystems));
+	for (const filesystem of first.sample.filesystems) {
+		assert.ok(filesystem.mount.length > 0);
+		assert.ok(filesystem.total > 0);
+		assert.ok(filesystem.used >= 0 && filesystem.used <= filesystem.total);
+		assert.ok(filesystem.available >= 0);
+		assert.ok(filesystem.usage >= 0 && filesystem.usage <= 1);
+	}
 	// A second read right away answers the same cached snapshot.
 	const second = await monitor.read();
 	assert.equal(second, first);

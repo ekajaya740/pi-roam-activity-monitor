@@ -114,7 +114,8 @@ it("gives the agent the read tool and a live hardware section, and answers the m
 					code:
 						"const a = await tools.pi_roam_activity_monitor__tools__read({}); " +
 						"return { host: a.host, cores: a.cores, cpuUsage: a.cpuUsage, total: a.memoryTotalBytes, " +
-						"available: a.memoryAvailableBytes, topCpu: a.topCpu.length, topMemory: a.topMemory.length };",
+						"available: a.memoryAvailableBytes, topCpu: a.topCpu.length, topMemory: a.topMemory.length, " +
+						"disks: a.disks.length, filesystems: a.filesystems.length, diskUtilization: a.diskUtilization };",
 				}),
 			],
 			{ stopReason: "toolUse" },
@@ -136,6 +137,9 @@ it("gives the agent the read tool and a live hardware section, and answers the m
 	assert.ok(answer.topMemory > 0, "top memory processes");
 	assert.ok(answer.cpuUsage >= 0 && answer.cpuUsage <= 1, "CPU usage fraction");
 	assert.ok(answer.host.length > 0, "host name");
+	assert.ok(answer.disks >= 0, "disks array");
+	assert.ok(answer.filesystems >= 0, "filesystems array");
+	assert.ok(answer.diskUtilization >= 0 && answer.diskUtilization <= 1, "busiest disk's busy share");
 
 	const sections = h.sections();
 	const hardware = sections.get("hardware");

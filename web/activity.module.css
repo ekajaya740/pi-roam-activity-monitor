@@ -550,6 +550,81 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* Storage card: per-disk rows and per-filesystem space bars. */
+.storageGrid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 14px 22px;
+}
+
+.storageCol {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-inline-size: 0;
+}
+
+.subTitle {
+	margin: 0;
+	color: var(--semantic-color-text-secondary, GrayText);
+	font-size: 0.74em;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.storageRow {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-inline-size: 0;
+}
+
+.storageHead {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	min-inline-size: 0;
+}
+
+.storageName {
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.storageMeta {
+	color: var(--semantic-color-text-secondary, GrayText);
+	font-size: 0.8em;
+	font-variant-numeric: tabular-nums;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.storageRight {
+	margin-inline-start: auto;
+	font-weight: 600;
+	font-size: 0.86em;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.storageRow[data-level="warn"] .barFill {
+	background: var(--semantic-color-background-fill-primary-warning, #b26a00);
+}
+
+.storageRow[data-level="warn"] .storageRight {
+	color: var(--semantic-color-text-warning, #b26a00);
+}
+
+.storageRow[data-level="full"] .barFill {
+	background: var(--semantic-color-background-fill-primary-negative, #c62828);
+}
+
+.storageRow[data-level="full"] .storageRight {
+	color: var(--semantic-color-text-negative, #c62828);
+}
+
 /* Processes. */
 .tabs {
 	display: inline-flex;
@@ -679,7 +754,8 @@
 	}
 
 	.grid,
-	.grid3 {
+	.grid3,
+	.storageGrid {
 		grid-template-columns: minmax(0, 1fr);
 	}
 

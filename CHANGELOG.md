@@ -1,3 +1,16 @@
+## [0.3.0]
+
+### Added
+
+- Disk details: per whole physical disk read/write rates, read/write IOPS and busy share of the window (from
+  `/proc/diskstats`), and every real mounted filesystem's space — total, used, available and use% (from `/proc/mounts` with
+  `statfs`, one row per source, root first).
+- The Disk card shows the busiest disk's busy share and the read/write IOPS beside the read/write rates and graph; a new
+  Storage card lists each disk's rates, IOPS and busy bar, and each filesystem's usage bar with used/total and free space
+  (warn colour at 90%, full at 97%).
+- The agent's activity snapshot gains `diskReadIops`, `diskWriteIops`, `diskUtilization`, `disks[]` (per disk: bytes/s,
+  IOPS, utilization) and `filesystems[]` (mount, device, type, total/used/available bytes, usage).
+
 ## [0.2.0]
 
 ### Added

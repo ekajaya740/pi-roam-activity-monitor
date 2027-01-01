@@ -53,6 +53,13 @@ export const messages = piRoamActivityMonitorPlugin.messages({
 		liveStatus: "Live",
 		footer: "CPU, memory, disk, network, temperatures and processes of this machine, read every second",
 		usedOf: (used: string, total: string) => `${used} of ${total} used`,
+		storageTitle: "Storage",
+		devicesTitle: "Disks",
+		filesystemsTitle: "Filesystems",
+		iopsLabel: "IOPS",
+		freeLabel: "free",
+		noDevices: "No disks",
+		noFilesystems: "No filesystems",
 		toolsKindTitle: "Activity tools",
 		toolsNote:
 			"Agents can read this machine's live hardware activity — CPU, memory, temperatures, load and the busiest processes — and size their work to it.",
@@ -112,6 +119,13 @@ export const messages = piRoamActivityMonitorPlugin.messages({
 		footer:
 			"CPU, Arbeitsspeicher, Festplatte, Netzwerk, Temperaturen und Prozesse dieser Maschine, im Sekundentakt gelesen",
 		usedOf: (used: string, total: string) => `${used} von ${total} belegt`,
+		storageTitle: "Speicher",
+		devicesTitle: "Datenträger",
+		filesystemsTitle: "Dateisysteme",
+		iopsLabel: "IOPS",
+		freeLabel: "frei",
+		noDevices: "Keine Datenträger",
+		noFilesystems: "Keine Dateisysteme",
 		toolsKindTitle: "Aktivitätswerkzeuge",
 		toolsNote:
 			"Agenten können die aktuelle Hardware-Aktivität dieser Maschine lesen — CPU, Arbeitsspeicher, Temperaturen, Last und die beschäftigsten Prozesse — und ihre Arbeit danach bemessen.",
