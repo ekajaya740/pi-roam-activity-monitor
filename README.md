@@ -47,7 +47,7 @@ most one every 900 ms). Only signed-in people may read the page's remote.
 ## Install
 
 ```sh
-pi-roam plugin install git:github.com/ekajaya740/pi-roam-activity-monitor@v0.2.0
+pi-roam plugin install git:github.com/ekajaya740/pi-roam-activity-monitor@v0.3.0
 ```
 
 ## Develop
