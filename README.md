@@ -21,12 +21,13 @@ Every session's agent gets this machine's hardware activity too, through the act
   and each whole physical disk (`disks[]`: bytes/s, IOPS, utilization), each real filesystem (`filesystems[]`: mount,
   device, type, total/used/available bytes, usage), network rates, process count, and the top 8 processes by CPU and by
   memory (pid, name, command, CPU percent with 100 = one core, memory bytes, threads).
-- While the tool is callable the agent's prompt carries a short `<hardware>` section: the machine's live state in
-  coarse buckets (CPU to 10%, memory and swap to 0.1 GB, hottest sensor to 5°C, so the text changes only when the
-  machine really moves and the prompt cache stays warm) and the rule for sizing work to it — read the tool before
-  heavy work (builds, test suites, model downloads or servers, many parallel tools, subagents or terminals), keep
-  memory available, run one heavy job at a time while load is above the core count, and pause heavy jobs at 85°C or
-  more.
+- While the tool is callable the agent's prompt carries a short `<hardware>` section with a fixed text: the rule for
+  sizing work to the machine — read the tool before heavy work (builds, test suites, model downloads or servers,
+  many parallel tools, subagents or terminals), keep memory available, run one heavy job at a time while load is
+  above the core count, and pause heavy jobs at 85°C or more. The machine's live numbers are not repeated in the
+  prompt: a system prompt that changes anywhere invalidates the provider's prompt cache for the rest of the prompt
+  and the whole conversation after it (every request re-billed as uncached input). The agent reads the live state
+  through the tool when it needs it.
 
 The worker reads the machine it runs on, in the same process as the session's agent; the page reads the server's
 machine through the `ActivityMonitor` remote.

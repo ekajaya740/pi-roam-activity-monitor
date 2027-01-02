@@ -1,6 +1,6 @@
 // The monitor for a session's agent (`testHarness`): the activity read tool is given to the agent through the seeded
 // activity tools thing, answers a live snapshot of this machine as structured output, and the prompt carries the
-// hardware section naming the machine's state and how to size work to it.
+// hardware section: fixed advice on how to size work to the machine, naming the read tool (no live numbers in it).
 //
 // The test server builds against a copy of Pi Roam's shipped plugins given as its `builtIn` root: a plugin outside the
 // checkout resolves `@earendil-works/pi-roam/v1/<plugin>` contracts from the running Pi's files, and a test server only
@@ -106,7 +106,7 @@ afterEach(async () => {
 	}
 });
 
-it("gives the agent the read tool and a live hardware section, and answers the machine's snapshot", async () => {
+it("gives the agent the read tool and a fixed hardware section, and answers the machine's snapshot", async () => {
 	h.respond([
 		fauxAssistantMessage(
 			[
@@ -145,6 +145,6 @@ it("gives the agent the read tool and a live hardware section, and answers the m
 	const hardware = sections.get("hardware");
 	assert.ok(hardware !== undefined, `hardware section: ${[...sections.keys()].join(", ")}`);
 	assert.match(hardware, /<hardware>/);
-	assert.match(hardware, /This machine now: \d+ cores at \d+% CPU \(load [\d.]+\)/);
 	assert.match(hardware, /pi_roam_activity_monitor__tools__read/);
+	assert.doesNotMatch(hardware, /This machine now:/, "fixed text, no live numbers (keeps the prompt cache warm)");
 });

@@ -1,3 +1,17 @@
+## [0.3.1]
+
+### Fixed
+
+- The `<hardware>` prompt section is now a fixed text that names the read tool, with no live numbers in it. The line
+  with the machine's CPU, load, memory, swap and temperature changed on nearly every request, and a system prompt that
+  changes anywhere invalidates the provider's prompt cache for the rest of the prompt and the whole conversation after
+  it: every request was re-billed as uncached input (cache hit fell from ~98% to ~8%). The agent reads the live state
+  through `pi_roam_activity_monitor__tools__read` when it needs it.
+
+### Removed
+
+- `statusLine` and the bucketing of the machine's numbers for the prompt.
+
 ## [0.3.0]
 
 ### Added

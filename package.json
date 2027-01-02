@@ -1,7 +1,7 @@
 {
 	"name": "pi-roam-activity-monitor",
-	"version": "0.3.0",
-	"description": "Shows live hardware activity of the machine Pi runs on — CPU, memory, disk rates and IOPS, filesystem usage, network rates, temperatures, GPU, battery and top processes — in a chip at the top left of the chat and an Activity Monitor app, and gives each session's agent a hardware read tool and a live hardware line in its prompt so it can size its work to the machine.",
+	"version": "0.3.1",
+	"description": "Shows live hardware activity of the machine Pi runs on — CPU, memory, disk rates and IOPS, filesystem usage, network rates, temperatures, GPU, battery and top processes — in a chip at the top left of the chat and an Activity Monitor app, and gives each session's agent a hardware read tool and a fixed hardware rule in its prompt so it can size its work to the machine.",
 	"keywords": [
 		"pi-roam-plugin"
 	],
